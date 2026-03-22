@@ -1,0 +1,486 @@
+{% extends "base.html" %}
+{% block title %}Expenses — Finance Calc{% endblock %}
+
+{% block content %}
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h4 class="mb-0 fw-bold"><i class="bi bi-credit-card"></i> Expenses</h4>
+  <span class="exchange-badge text-muted">1 EUR = {{ rates.EUR_TO_USD }} USD</span>
+</div>
+
+<!-- Summary row -->
+<div class="row g-3 mb-4">
+  <div class="col-md-4">
+    <div class="card p-3">
+      <div class="stat-sub"><i class="bi bi-arrow-repeat me-1"></i>Recurring / month</div>
+      <div class="stat-value negative">€{{ "{:,.2f}".format(exp.recurring_monthly_eur) }}</div>
+      <div class="stat-sub">{{ exp.recurring | length }} expense(s)</div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card p-3">
+      <div class="stat-sub"><i class="bi bi-1-circle me-1"></i>One-time total</div>
+      <div class="stat-value text-warning">€{{ "{:,.2f}".format(exp.onetime_total_eur) }}</div>
+      <div class="stat-sub">{{ exp.onetime | length }} expense(s)</div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card p-3">
+      <div class="stat-sub"><i class="bi bi-arrow-counterclockwise me-1"></i>VAT Reclaim / quarter</div>
+      <div class="stat-value positive">€{{ "{:,.2f}".format(exp.vat_reclaim_quarterly) }}</div>
+      <div class="stat-sub">
+        Recurring: €{{ "{:,.2f}".format(exp.vat_reclaim_monthly * 3) }} ·
+        One-time: €{{ "{:,.2f}".format(exp.vat_reclaim_onetime) }}
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Recurring Expenses ─────────────────────────────────────────────────── -->
+<div class="card mb-4">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <strong><i class="bi bi-arrow-repeat me-2"></i>Recurring Expenses</strong>
+    {% if exp.recurring %}
+    <span class="text-danger fw-bold">−€{{ "{:,.2f}".format(exp.recurring_monthly_eur) }}/mo</span>
+    {% endif %}
+  </div>
+  <div class="card-body">
+
+    {% if exp.recurring %}
+    <div class="table-responsive mb-3">
+      <table class="table table-hover mb-0 align-middle">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Amount</th>
+            <th>Frequency</th>
+            <th>Monthly (EUR)</th>
+            <th>Monthly (USD)</th>
+            <th>Type</th>
+            <th>VAT Reclaim</th>
+            <th>Notes</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for e in exp.recurring %}
+          <tr>
+            <td>
+              <strong>{{ e.name }}</strong>
+              {% if e.work_related %}
+                <span class="badge bg-info text-dark ms-1">Work</span>
+              {% endif %}
+            </td>
+            <td>
+              <span class="badge {% if e.currency == 'EUR' %}badge-eur{% else %}badge-usd{% endif %} me-1">{{ e.currency }}</span>
+              {{ "{:,.2f}".format(e.amount) }}
+            </td>
+            <td class="text-capitalize">{{ e.frequency }}</td>
+            <td class="negative fw-bold">−€{{ "{:,.2f}".format(e.monthly_eur) }}</td>
+            <td class="text-muted">−${{ "{:,.2f}".format(e.monthly_usd) }}</td>
+            <td>
+              {% if e.work_related %}
+                <span class="badge bg-info text-dark">Work-related</span>
+              {% else %}
+                <span class="badge badge-exempt">Personal</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if e.vat_reclaim > 0 %}
+                <span class="positive fw-bold">+€{{ "{:,.2f}".format(e.vat_reclaim_monthly) }}/mo</span>
+                <div class="small text-muted">{{ e.vat_reclaim_pct | int }}% VAT reclaim</div>
+              {% else %}
+                <span class="text-muted">—</span>
+              {% endif %}
+            </td>
+            <td class="text-muted small">{{ e.notes or '—' }}</td>
+            <td>
+              <div class="d-flex gap-1">
+                <button class="btn btn-sm btn-outline-secondary"
+                        data-bs-toggle="modal" data-bs-target="#edit-exp-{{ e.id }}">
+                  <i class="bi bi-pencil"></i>
+                </button>
+                <form action="/expenses" method="POST" onsubmit="return confirm('Delete {{ e.name }}?')">
+                  <input type="hidden" name="action" value="delete">
+                  <input type="hidden" name="id" value="{{ e.id }}">
+                  <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                </form>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="text-muted small mb-3">No recurring expenses yet.</p>
+    {% endif %}
+
+    <button class="btn btn-sm btn-outline-secondary" type="button"
+            data-bs-toggle="collapse" data-bs-target="#add-recurring">
+      <i class="bi bi-plus-circle me-1"></i>Add Recurring Expense
+    </button>
+    <div class="collapse mt-3" id="add-recurring">
+      <form action="/expenses" method="POST" class="row g-3 p-3 rounded" style="background:#0d1117">
+        <input type="hidden" name="action" value="add">
+        <input type="hidden" name="type" value="recurring">
+
+        <div class="col-md-4">
+          <label class="form-label">Name</label>
+          <input type="text" name="name" class="form-control" placeholder="e.g. Adobe CC, Rent, Phone" required>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label">Currency</label>
+          <select name="currency" class="form-select">
+            <option value="EUR">EUR €</option>
+            <option value="USD">USD $</option>
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label">Amount</label>
+          <input type="number" name="amount" class="form-control" placeholder="0.00" step="0.01" min="0" required>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label">Frequency</label>
+          <select name="frequency" class="form-select">
+            <option value="monthly">Monthly</option>
+            <option value="weekly">Weekly</option>
+            <option value="quarterly">Quarterly</option>
+            <option value="yearly">Yearly</option>
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label">Date <span class="text-muted">(opt.)</span></label>
+          <input type="date" name="date" class="form-control">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Notes <span class="text-muted">(optional)</span></label>
+          <input type="text" name="notes" class="form-control" placeholder="e.g. office software subscription">
+        </div>
+
+        <!-- Work related + VAT reclaim -->
+        <div class="col-12">
+          <div class="row g-3">
+            <div class="col-md-4">
+              <div class="card p-3" style="background:#161b22">
+                <div class="form-check form-switch">
+                  <input class="form-check-input" type="checkbox" name="work_related" id="wr-r"
+                         onchange="toggleVatR(this)">
+                  <label class="form-check-label" for="wr-r">
+                    <strong>Work-related</strong>
+                    <div class="small text-muted">Business expense — VAT can be reclaimed</div>
+                  </label>
+                </div>
+              </div>
+            </div>
+            <div class="col-md-4" id="vat-r-block" style="display:none">
+              <div class="card p-3" style="background:#161b22">
+                <label class="form-label mb-1">
+                  <strong>VAT Reclaim %</strong>
+                  <span class="text-muted small ms-1">(% of VAT included in price)</span>
+                </label>
+                <div class="input-group">
+                  <input type="number" name="vat_reclaim_pct" id="vat-r-pct"
+                         class="form-control" value="21" min="0" max="100" step="0.01" placeholder="21">
+                  <span class="input-group-text">%</span>
+                </div>
+                <div class="d-flex gap-1 mt-2">
+                  <button type="button" class="btn btn-sm btn-outline-secondary"
+                          onclick="document.getElementById('vat-r-pct').value=0">0%</button>
+                  <button type="button" class="btn btn-sm btn-outline-secondary"
+                          onclick="document.getElementById('vat-r-pct').value=9">9%</button>
+                  <button type="button" class="btn btn-sm btn-outline-secondary"
+                          onclick="document.getElementById('vat-r-pct').value=21">21%</button>
+                </div>
+                <div class="form-text mt-1">Enter total amount <em>incl.</em> VAT — we extract it automatically.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-12">
+          <button type="submit" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Add Recurring Expense</button>
+        </div>
+      </form>
+    </div>
+
+  </div>
+</div>
+
+<!-- ── One-Time Expenses ──────────────────────────────────────────────────── -->
+<div class="card mb-4">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <strong><i class="bi bi-1-circle me-2"></i>One-Time Expenses</strong>
+    {% if exp.onetime %}
+    <span class="text-warning fw-bold">€{{ "{:,.2f}".format(exp.onetime_total_eur) }} total</span>
+    {% endif %}
+  </div>
+  <div class="card-body">
+
+    {% if exp.onetime %}
+    <div class="table-responsive mb-3">
+      <table class="table table-hover mb-0 align-middle">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Amount</th>
+            <th>EUR</th>
+            <th>USD</th>
+            <th>Date</th>
+            <th>Type</th>
+            <th>VAT Reclaim</th>
+            <th>Notes</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for e in exp.onetime %}
+          <tr>
+            <td>
+              <strong>{{ e.name }}</strong>
+              {% if e.work_related %}
+                <span class="badge bg-info text-dark ms-1">Work</span>
+              {% endif %}
+            </td>
+            <td>
+              <span class="badge {% if e.currency == 'EUR' %}badge-eur{% else %}badge-usd{% endif %} me-1">{{ e.currency }}</span>
+              {{ "{:,.2f}".format(e.amount) }}
+            </td>
+            <td class="negative fw-bold">€{{ "{:,.2f}".format(e.amount_eur) }}</td>
+            <td class="text-muted">${{ "{:,.2f}".format(e.amount_usd) }}</td>
+            <td class="text-muted small">{{ e.get('date', '') or '—' }}</td>
+            <td>
+              {% if e.work_related %}
+                <span class="badge bg-info text-dark">Work-related</span>
+              {% else %}
+                <span class="badge badge-exempt">Personal</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if e.vat_reclaim > 0 %}
+                <span class="positive fw-bold">+€{{ "{:,.2f}".format(e.vat_reclaim) }}</span>
+                <div class="small text-muted">{{ e.vat_reclaim_pct | int }}% reclaimed this quarter</div>
+              {% else %}
+                <span class="text-muted">—</span>
+              {% endif %}
+            </td>
+            <td class="text-muted small">{{ e.notes or '—' }}</td>
+            <td>
+              <div class="d-flex gap-1">
+                <button class="btn btn-sm btn-outline-secondary"
+                        data-bs-toggle="modal" data-bs-target="#edit-exp-{{ e.id }}">
+                  <i class="bi bi-pencil"></i>
+                </button>
+                <form action="/expenses" method="POST" onsubmit="return confirm('Delete {{ e.name }}?')">
+                  <input type="hidden" name="action" value="delete">
+                  <input type="hidden" name="id" value="{{ e.id }}">
+                  <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                </form>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="text-muted small mb-3">No one-time expenses yet.</p>
+    {% endif %}
+
+    <button class="btn btn-sm btn-outline-secondary" type="button"
+            data-bs-toggle="collapse" data-bs-target="#add-onetime">
+      <i class="bi bi-plus-circle me-1"></i>Add One-Time Expense
+    </button>
+    <div class="collapse mt-3" id="add-onetime">
+      <form action="/expenses" method="POST" class="row g-3 p-3 rounded" style="background:#0d1117">
+        <input type="hidden" name="action" value="add">
+        <input type="hidden" name="type" value="one_time">
+        <input type="hidden" name="frequency" value="monthly">
+
+        <div class="col-md-4">
+          <label class="form-label">Name</label>
+          <input type="text" name="name" class="form-control" placeholder="e.g. MacBook Pro, Conference ticket" required>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label">Currency</label>
+          <select name="currency" class="form-select">
+            <option value="EUR">EUR €</option>
+            <option value="USD">USD $</option>
+          </select>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label">Total Amount</label>
+          <input type="number" name="amount" class="form-control" placeholder="0.00" step="0.01" min="0" required>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label">Date</label>
+          <input type="date" name="date" class="form-control" required>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label">Notes <span class="text-muted">(optional)</span></label>
+          <input type="text" name="notes" class="form-control" placeholder="e.g. bought March 2026">
+        </div>
+
+        <div class="col-12">
+          <div class="row g-3">
+            <div class="col-md-4">
+              <div class="card p-3" style="background:#161b22">
+                <div class="form-check form-switch">
+                  <input class="form-check-input" type="checkbox" name="work_related" id="wr-o"
+                         onchange="toggleVatO(this)">
+                  <label class="form-check-label" for="wr-o">
+                    <strong>Work-related</strong>
+                    <div class="small text-muted">Business purchase — VAT can be reclaimed</div>
+                  </label>
+                </div>
+              </div>
+            </div>
+            <div class="col-md-4" id="vat-o-block" style="display:none">
+              <div class="card p-3" style="background:#161b22">
+                <label class="form-label mb-1">
+                  <strong>VAT Reclaim %</strong>
+                  <span class="text-muted small ms-1">(% of VAT included in price)</span>
+                </label>
+                <div class="input-group">
+                  <input type="number" name="vat_reclaim_pct" id="vat-o-pct"
+                         class="form-control" value="21" min="0" max="100" step="0.01" placeholder="21">
+                  <span class="input-group-text">%</span>
+                </div>
+                <div class="d-flex gap-1 mt-2">
+                  <button type="button" class="btn btn-sm btn-outline-secondary"
+                          onclick="document.getElementById('vat-o-pct').value=0">0%</button>
+                  <button type="button" class="btn btn-sm btn-outline-secondary"
+                          onclick="document.getElementById('vat-o-pct').value=9">9%</button>
+                  <button type="button" class="btn btn-sm btn-outline-secondary"
+                          onclick="document.getElementById('vat-o-pct').value=21">21%</button>
+                </div>
+                <div class="form-text mt-1">Enter total amount <em>incl.</em> VAT — we extract it automatically.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-12">
+          <button type="submit" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Add One-Time Expense</button>
+        </div>
+      </form>
+    </div>
+
+  </div>
+</div>
+
+<!-- VAT reclaim info box -->
+<div class="alert alert-secondary small">
+  <strong><i class="bi bi-info-circle"></i> How VAT reclaim works on expenses:</strong>
+  <ul class="mb-0 mt-1">
+    <li>When you buy something for your business (laptop, software, office supplies), the price usually <strong>includes 21% VAT</strong>.</li>
+    <li>As a freelancer, you can <strong>reclaim that VAT</strong> from the Belastingdienst in your quarterly BTW return.</li>
+    <li>Example: MacBook for €1,210 (incl. 21% VAT) → you reclaim <strong>€210</strong> → net cost to you: <strong>€1,000</strong>.</li>
+    <li>The reclaimed amount is automatically <strong>subtracted from your VAT due</strong> on the Tax and Dashboard pages.</li>
+    <li>Only works if the expense is <strong>for your business</strong> — personal expenses cannot be reclaimed.</li>
+  </ul>
+</div>
+
+<!-- ── Edit modals (all expenses: recurring + one-time) ──────────────────── -->
+{% for e in exp.recurring + exp.onetime %}
+<div class="modal fade" id="edit-exp-{{ e.id }}" tabindex="-1">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content" style="background:#1c2128; border-color:#30363d">
+      <form action="/expenses" method="POST">
+        <input type="hidden" name="action" value="edit">
+        <input type="hidden" name="id" value="{{ e.id }}">
+        <div class="modal-header" style="border-color:#30363d">
+          <h5 class="modal-title"><i class="bi bi-pencil me-2"></i>Edit — {{ e.name }}</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div class="row g-3">
+            <div class="col-md-5">
+              <label class="form-label">Name</label>
+              <input type="text" name="name" class="form-control" value="{{ e.name }}" required>
+            </div>
+            <div class="col-md-2">
+              <label class="form-label">Currency</label>
+              <select name="currency" class="form-select">
+                <option value="EUR" {% if e.currency=='EUR' %}selected{% endif %}>EUR €</option>
+                <option value="USD" {% if e.currency=='USD' %}selected{% endif %}>USD $</option>
+              </select>
+            </div>
+            <div class="col-md-2">
+              <label class="form-label">Amount</label>
+              <input type="number" name="amount" class="form-control" value="{{ e.amount }}" step="0.01" min="0" required>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label">Type</label>
+              <select name="type" class="form-select">
+                <option value="recurring" {% if e.type != 'one_time' %}selected{% endif %}>Recurring</option>
+                <option value="one_time" {% if e.type == 'one_time' %}selected{% endif %}>One-Time</option>
+              </select>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label">Frequency</label>
+              <select name="frequency" class="form-select">
+                <option value="monthly" {% if e.get('frequency','monthly')=='monthly' %}selected{% endif %}>Monthly</option>
+                <option value="weekly" {% if e.get('frequency','monthly')=='weekly' %}selected{% endif %}>Weekly</option>
+                <option value="quarterly" {% if e.get('frequency','monthly')=='quarterly' %}selected{% endif %}>Quarterly</option>
+                <option value="yearly" {% if e.get('frequency','monthly')=='yearly' %}selected{% endif %}>Yearly</option>
+              </select>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label">Date</label>
+              <input type="date" name="date" class="form-control" value="{{ e.get('date','') }}">
+            </div>
+            <div class="col-md-3">
+              <label class="form-label">VAT Reclaim %</label>
+              <div class="input-group">
+                <input type="number" name="vat_reclaim_pct" class="form-control"
+                       value="{{ e.get('vat_reclaim_pct', 0) }}" min="0" max="100" step="0.01">
+                <span class="input-group-text">%</span>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Notes</label>
+              <input type="text" name="notes" class="form-control" value="{{ e.notes or '' }}">
+            </div>
+            <div class="col-12">
+              <div class="card p-2" style="background:#0d1117; display:inline-block">
+                <div class="form-check form-switch">
+                  <input class="form-check-input" type="checkbox" name="work_related"
+                         id="e-wr-{{ e.id }}" {% if e.work_related %}checked{% endif %}>
+                  <label class="form-check-label small" for="e-wr-{{ e.id }}">
+                    <strong>Work-related</strong>
+                    <span class="text-muted ms-1">(enables VAT reclaim)</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer" style="border-color:#30363d">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary"><i class="bi bi-floppy me-1"></i>Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endfor %}
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+  function toggleVatR(el) {
+    document.getElementById('vat-r-block').style.display = el.checked ? 'block' : 'none';
+    if (!el.checked) {
+      document.querySelector('#add-recurring [name="vat_reclaim_pct"]').value = '0';
+    }
+  }
+  function toggleVatO(el) {
+    document.getElementById('vat-o-block').style.display = el.checked ? 'block' : 'none';
+    if (!el.checked) {
+      document.querySelector('#add-onetime [name="vat_reclaim_pct"]').value = '0';
+    }
+  }
+</script>
+{% endblock %}

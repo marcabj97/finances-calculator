@@ -1,0 +1,213 @@
+{% extends "base.html" %}
+{% block title %}Tax — Finance Calc{% endblock %}
+
+{% block content %}
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h4 class="mb-0 fw-bold"><i class="bi bi-receipt-cutoff"></i> Dutch Tax Breakdown</h4>
+  <span class="badge bg-secondary">ZZP / Freelancer</span>
+</div>
+
+<!-- INCOME TAX -->
+<div class="card mb-4">
+  <div class="card-header d-flex justify-content-between">
+    <strong>Income Tax (Inkomstenbelasting) — Yearly Estimate</strong>
+    <span class="badge bg-warning text-dark">Box 1</span>
+  </div>
+  <div class="card-body">
+    {% if tax.gross == 0 %}
+    <div class="text-muted text-center p-3">Add income sources to see your tax breakdown.</div>
+    {% else %}
+    <div class="table-responsive">
+      <table class="table mb-0">
+        <tbody>
+          <tr>
+            <td><strong>Gross annual taxable income</strong>
+              <div class="small text-muted">Sum of all taxable income sources × 12 months</div>
+            </td>
+            <td class="text-end text-warning fw-bold">€{{ "{:,.2f}".format(tax.gross) }}</td>
+          </tr>
+          <tr>
+            <td>
+              <span class="text-success">− Zelfstandigenaftrek</span>
+              <div class="small text-muted">
+                Flat deduction for being self-employed. Everyone who works more than 1,225 hrs/year gets this.
+                Currently €{{ "{:,.0f}".format(settings.zelfstandigenaftrek) }} (reducing each year until 2027).
+              </div>
+            </td>
+            <td class="text-end text-success">− €{{ "{:,.2f}".format(tax.zelf) }}</td>
+          </tr>
+          <tr class="table-secondary">
+            <td>After zelfstandigenaftrek</td>
+            <td class="text-end">€{{ "{:,.2f}".format(tax.after_zelf) }}</td>
+          </tr>
+          <tr>
+            <td>
+              <span class="text-success">− MKB-winstvrijstelling ({{ settings.mkb_percentage }}%)</span>
+              <div class="small text-muted">Additional % deduction for small business owners.</div>
+            </td>
+            <td class="text-end text-success">− €{{ "{:,.2f}".format(tax.mkb) }}</td>
+          </tr>
+          <tr class="table-secondary">
+            <td><strong>Taxable income (belastbaar inkomen)</strong></td>
+            <td class="text-end fw-bold">€{{ "{:,.2f}".format(tax.taxable) }}</td>
+          </tr>
+          <tr>
+            <td>
+              Income tax on taxable income
+              <div class="small text-muted">36.97% on first €38,441 — 49.50% above that (2025 brackets)</div>
+            </td>
+            <td class="text-end text-danger">€{{ "{:,.2f}".format(tax.income_tax) }}</td>
+          </tr>
+          <tr>
+            <td>
+              Zvw — health insurance contribution ({{ settings.zvw_percentage }}%)
+              <div class="small text-muted">Income-related health insurance premium, capped at €71,628 of gross.</div>
+            </td>
+            <td class="text-end text-danger">€{{ "{:,.2f}".format(tax.zvw) }}</td>
+          </tr>
+          <tr class="table-danger">
+            <td><strong>Total income tax + Zvw</strong></td>
+            <td class="text-end fw-bold text-danger">€{{ "{:,.2f}".format(tax.total_tax) }}</td>
+          </tr>
+          <tr class="table-success">
+            <td><strong>Net annual income (what you keep)</strong></td>
+            <td class="text-end fw-bold text-success">€{{ "{:,.2f}".format(tax.net) }}</td>
+          </tr>
+          <tr>
+            <td class="text-muted">Net monthly income</td>
+            <td class="text-end positive">€{{ "{:,.2f}".format(tax.monthly_net) }}/month</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="alert alert-secondary mt-3 mb-0 d-flex justify-content-between align-items-center">
+      <div>
+        <strong>Effective tax rate: {{ tax.effective_rate }}%</strong>
+        <div class="small text-muted">Much lower than the headline 37–50% bracket rates, thanks to deductions.</div>
+      </div>
+      <div class="text-end">
+        <div class="small text-muted">Gross / Net</div>
+        <div>€{{ "{:,.2f}".format(tax.gross) }} → <span class="text-success">€{{ "{:,.2f}".format(tax.net) }}</span></div>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- VAT / BTW -->
+<div class="card mb-4">
+  <div class="card-header d-flex justify-content-between">
+    <strong>VAT / BTW — Quarterly Returns</strong>
+    <span class="badge bg-danger">Every 3 months</span>
+  </div>
+  <div class="card-body">
+
+    <!-- VAT collected from income -->
+    <h6 class="text-muted mb-2">VAT Collected from Clients</h6>
+    <div class="row g-3 mb-4">
+      <div class="col-md-3">
+        <div class="card p-3 text-center">
+          <div class="stat-sub">Dutch 21% / month</div>
+          <div class="stat-value text-danger">€{{ "{:,.2f}".format(inc.vat_dutch_monthly) }}</div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card p-3 text-center">
+          <div class="stat-sub">EU 9% / month</div>
+          <div class="stat-value text-warning">€{{ "{:,.2f}".format(inc.vat_eu_monthly) }}</div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card p-3 text-center">
+          <div class="stat-sub">Total collected / quarter</div>
+          <div class="stat-value text-danger">€{{ "{:,.2f}".format(inc.vat_quarterly) }}</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- VAT reclaim from expenses -->
+    <h6 class="text-muted mb-2">VAT Reclaim from Business Expenses</h6>
+    <div class="row g-3 mb-4">
+      <div class="col-md-3">
+        <div class="card p-3 text-center">
+          <div class="stat-sub">Recurring / month</div>
+          <div class="stat-value positive">€{{ "{:,.2f}".format(exp.vat_reclaim_monthly) }}</div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card p-3 text-center">
+          <div class="stat-sub">One-time (this quarter)</div>
+          <div class="stat-value positive">€{{ "{:,.2f}".format(exp.vat_reclaim_onetime) }}</div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card p-3 text-center">
+          <div class="stat-sub">Total reclaim / quarter</div>
+          <div class="stat-value positive">€{{ "{:,.2f}".format(exp.vat_reclaim_quarterly) }}</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Net VAT -->
+    <div class="card p-3 mb-4" style="border-color: {% if net_vat_quarterly > 0 %}#f85149{% else %}#3fb950{% endif %} !important">
+      <div class="row align-items-center">
+        <div class="col">
+          <strong>Net VAT Due this Quarter</strong>
+          <div class="small text-muted">= Collected from clients − Reclaimed from expenses</div>
+          <div class="small text-muted mt-1">
+            €{{ "{:,.2f}".format(inc.vat_quarterly) }} − €{{ "{:,.2f}".format(exp.vat_reclaim_quarterly) }}
+          </div>
+        </div>
+        <div class="col-auto">
+          <div class="stat-value {% if net_vat_quarterly > 0 %}text-danger{% else %}positive{% endif %}">
+            €{{ "{:,.2f}".format(net_vat_quarterly) }}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="alert alert-secondary small mb-0">
+      <strong><i class="bi bi-info-circle"></i> How VAT works for you:</strong>
+      <ul class="mb-0 mt-1">
+        <li>You <strong>charge</strong> 21% (NL) or 9% (EU) on top of your invoice — that money is not yours, you hold it for the tax authority.</li>
+        <li>Every quarter you file a BTW return and pay the <em>net</em> amount (collected minus reclaimed).</li>
+        <li>You can <strong>reclaim VAT</strong> on business expenses (laptop, software, office supplies etc.) — add them in the <a href="/expenses">Expenses</a> page.</li>
+        <li>For non-EU clients (e.g. US companies paying in USD) → 0% VAT, no BTW charged.</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<!-- Tax settings -->
+<div class="card">
+  <div class="card-header"><strong><i class="bi bi-sliders"></i> Adjust Tax Parameters</strong></div>
+  <div class="card-body">
+    <p class="text-muted small">Once confirmed with a tax advisor, update these here.</p>
+    <form action="/settings" method="POST">
+      <div class="row g-3">
+        <div class="col-md-4">
+          <label class="form-label">Zelfstandigenaftrek (€/yr)</label>
+          <input type="number" name="zelfstandigenaftrek" class="form-control"
+                 value="{{ settings.zelfstandigenaftrek }}" step="10">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">MKB-winstvrijstelling (%)</label>
+          <input type="number" name="mkb_percentage" class="form-control"
+                 value="{{ settings.mkb_percentage }}" step="0.01">
+        </div>
+        <div class="col-md-4">
+          <label class="form-label">Zvw rate (%)</label>
+          <input type="number" name="zvw_percentage" class="form-control"
+                 value="{{ settings.zvw_percentage }}" step="0.01">
+        </div>
+        <div class="col-12">
+          <button type="submit" class="btn btn-primary">Save</button>
+          <span class="text-muted small ms-2">Changes apply immediately.</span>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% endblock %}

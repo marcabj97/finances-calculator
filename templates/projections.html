@@ -1,0 +1,231 @@
+{% extends "base.html" %}
+{% block title %}Projections — Finance Calc{% endblock %}
+
+{% block content %}
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+  <h4 class="mb-0 fw-bold"><i class="bi bi-graph-up-arrow"></i> Savings Projections</h4>
+  <span class="exchange-badge text-muted">1 EUR = {{ rates.EUR_TO_USD }} USD</span>
+</div>
+
+<!-- Key inputs summary -->
+<div class="row g-3 mb-4">
+  <div class="col-md-3">
+    <div class="card p-3">
+      <div class="stat-sub">Starting savings</div>
+      <div class="stat-value text-warning">€{{ "{:,.2f}".format(current_savings) }}</div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="card p-3">
+      <div class="stat-sub">Monthly net income</div>
+      <div class="stat-value positive">€{{ "{:,.2f}".format(monthly_net) }}</div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="card p-3">
+      <div class="stat-sub">Monthly expenses</div>
+      <div class="stat-value text-danger">€{{ "{:,.2f}".format(monthly_expenses) }}</div>
+    </div>
+  </div>
+  <div class="col-md-3">
+    <div class="card p-3">
+      <div class="stat-sub">Monthly savings rate</div>
+      <div class="stat-value {% if monthly_savings >= 0 %}positive{% else %}negative{% endif %}">
+        {% if monthly_savings >= 0 %}+{% endif %}€{{ "{:,.2f}".format(monthly_savings) }}
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if monthly_savings == 0 and current_savings == 0 %}
+<div class="card text-center p-5 mb-4 text-muted">
+  <i class="bi bi-bar-chart" style="font-size:2.5rem"></i>
+  <p class="mt-3 mb-2">Add accounts and income sources to see projections.</p>
+  <div class="d-flex gap-2 justify-content-center">
+    <a href="/accounts" class="btn btn-sm btn-outline-secondary">Add Accounts</a>
+    <a href="/income" class="btn btn-sm btn-outline-secondary">Add Income</a>
+  </div>
+</div>
+{% else %}
+
+<!-- Currency toggle -->
+<div class="d-flex gap-2 mb-3">
+  <button class="btn btn-sm btn-primary" id="btnEUR" onclick="showCurrency('EUR')">EUR €</button>
+  <button class="btn btn-sm btn-outline-secondary" id="btnUSD" onclick="showCurrency('USD')">USD $</button>
+</div>
+
+<!-- Chart -->
+<div class="card mb-4">
+  <div class="card-header"><strong>5-Year Savings Forecast</strong></div>
+  <div class="card-body">
+    <canvas id="projectionChart" style="max-height:380px"></canvas>
+  </div>
+</div>
+
+<!-- Milestones table -->
+<div class="card mb-4">
+  <div class="card-header"><strong>Milestones</strong></div>
+  <div class="table-responsive">
+    <table class="table mb-0 align-middle">
+      <thead>
+        <tr>
+          <th>Milestone</th>
+          <th>Projected Savings (EUR)</th>
+          <th>Projected Savings (USD)</th>
+          <th>Change from today</th>
+        </tr>
+      </thead>
+      <tbody id="milestoneTable">
+        <tr><td colspan="4" class="text-muted text-center">Loading…</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% endif %}
+
+<!-- Monthly expenses settings -->
+<div class="card">
+  <div class="card-header"><strong><i class="bi bi-sliders"></i> Adjust Monthly Expenses</strong></div>
+  <div class="card-body">
+    <form action="/settings" method="POST" class="d-flex gap-3 align-items-end">
+      <div>
+        <label class="form-label">Monthly expenses (€)</label>
+        <div class="input-group" style="max-width:220px">
+          <span class="input-group-text">€</span>
+          <input type="number" name="monthly_expenses" class="form-control"
+                 value="{{ monthly_expenses }}" step="50" min="0">
+          <span class="input-group-text">/mo</span>
+        </div>
+      </div>
+      <div>
+        <button type="submit" class="btn btn-primary">Update</button>
+      </div>
+    </form>
+    <div class="small text-muted mt-2">
+      Includes rent, food, subscriptions, health insurance, travel — everything you spend monthly.
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+let chartData = null;
+let chart = null;
+let currentCurrency = 'EUR';
+
+async function loadData() {
+  const res = await fetch('/api/projection-data');
+  chartData = await res.json();
+  renderChart();
+  renderMilestones();
+}
+
+function fmt(n, currency) {
+  if (currency === 'USD') return '$' + n.toLocaleString('en-US', {minimumFractionDigits: 0, maximumFractionDigits: 0});
+  return '€' + n.toLocaleString('en-US', {minimumFractionDigits: 0, maximumFractionDigits: 0});
+}
+
+function showCurrency(c) {
+  currentCurrency = c;
+  document.getElementById('btnEUR').className = c === 'EUR' ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-outline-secondary';
+  document.getElementById('btnUSD').className = c === 'USD' ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-outline-secondary';
+  if (chart) {
+    const values = c === 'EUR' ? chartData.savings_eur : chartData.savings_usd;
+    const color  = c === 'EUR' ? '#f0c040' : '#3fb950';
+    chart.data.datasets[0].data = values;
+    chart.data.datasets[0].borderColor = color;
+    chart.data.datasets[0].backgroundColor = color + '22';
+    chart.data.datasets[0].label = c === 'EUR' ? 'Savings (EUR)' : 'Savings (USD)';
+    chart.update();
+  }
+  renderMilestones();
+}
+
+function renderChart() {
+  const ctx = document.getElementById('projectionChart').getContext('2d');
+  chart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: chartData.labels,
+      datasets: [{
+        label: 'Savings (EUR)',
+        data: chartData.savings_eur,
+        borderColor: '#f0c040',
+        backgroundColor: '#f0c04022',
+        borderWidth: 2,
+        pointRadius: 0,
+        fill: true,
+        tension: 0.3,
+      }]
+    },
+    options: {
+      responsive: true,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: (ctx) => {
+              const sym = currentCurrency === 'EUR' ? '€' : '$';
+              return ` ${sym}${ctx.raw.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          grid: { color: '#30363d' },
+          ticks: {
+            color: '#8b949e',
+            maxTicksLimit: 12,
+            callback: function(val, index) {
+              // Only show Jan of each year
+              const label = this.getLabelForValue(val);
+              return label.endsWith('-01') ? label.slice(0, 4) : '';
+            }
+          }
+        },
+        y: {
+          grid: { color: '#30363d' },
+          ticks: {
+            color: '#8b949e',
+            callback: (v) => currentCurrency === 'EUR' ? '€' + v.toLocaleString() : '$' + v.toLocaleString()
+          }
+        }
+      }
+    }
+  });
+}
+
+function renderMilestones() {
+  if (!chartData) return;
+  const m = chartData.milestones;
+  const start = currentCurrency === 'EUR' ? chartData.savings_eur[0] : chartData.savings_usd[0];
+  const labels = { '1yr': '1 Year', '2yr': '2 Years', '3yr': '3 Years', '4yr': '4 Years', '5yr': '5 Years' };
+
+  let rows = '';
+  for (const [key, label] of Object.entries(labels)) {
+    if (!m[key]) continue;
+    const val  = currentCurrency === 'EUR' ? m[key].eur : m[key].usd;
+    const valEur = m[key].eur;
+    const valUsd = m[key].usd;
+    const diff = val - start;
+    const diffStr = (diff >= 0 ? '+' : '') + fmt(diff, currentCurrency);
+    const cls = diff >= 0 ? 'positive' : 'negative';
+    rows += `<tr>
+      <td><strong>${label}</strong></td>
+      <td class="text-warning">€${valEur.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</td>
+      <td class="text-success">$${valUsd.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</td>
+      <td class="${cls}">${diffStr}</td>
+    </tr>`;
+  }
+  document.getElementById('milestoneTable').innerHTML = rows || '<tr><td colspan="4" class="text-muted">No data</td></tr>';
+}
+
+loadData();
+</script>
+{% endblock %}

@@ -85,6 +85,59 @@
 
 {% endif %}
 
+<!-- Income sources contributing to projection -->
+<div class="card mb-4">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <strong><i class="bi bi-cash-stack"></i> Income Sources in Projection</strong>
+    <small class="text-muted">Only sources with a start date are included</small>
+  </div>
+  {% if inc_sources %}
+  <div class="table-responsive">
+    <table class="table mb-0 align-middle small">
+      <thead>
+        <tr>
+          <th>Source</th>
+          <th>Amount</th>
+          <th>Monthly (EUR)</th>
+          <th>Frequency</th>
+          <th>Active From</th>
+          <th>Active Until</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in inc_sources %}
+        <tr>
+          <td><strong>{{ s.name }}</strong></td>
+          <td>
+            <span class="badge bg-secondary">{{ s.currency }}</span>
+            {{ "{:,.2f}".format(s.amount) }}
+          </td>
+          <td class="text-warning">€{{ "{:,.2f}".format(s.monthly_eur) }}</td>
+          <td class="text-muted">{{ s.frequency | capitalize }}</td>
+          <td>{{ s.start_date if s.start_date else '<span class="text-danger">Not set</span>' | safe }}</td>
+          <td>{{ s.end_date if s.end_date else '<span class="text-muted">Open-ended ∞</span>' | safe }}</td>
+          <td>
+            {% if not s.start_date %}
+              <span class="badge bg-danger">Excluded — no start date</span>
+            {% elif s.is_active %}
+              <span class="badge bg-success">Active now</span>
+            {% elif s.start_date and s.start_date > today_str %}
+              <span class="badge bg-info text-dark">Starts {{ s.start_date }}</span>
+            {% else %}
+              <span class="badge bg-secondary">Ended</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="p-4 text-center text-muted">No income sources found. <a href="/income">Add income →</a></div>
+  {% endif %}
+</div>
+
 <!-- Monthly expenses settings -->
 <div class="card">
   <div class="card-header"><strong><i class="bi bi-sliders"></i> Adjust Monthly Expenses</strong></div>

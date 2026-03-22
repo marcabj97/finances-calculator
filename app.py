@@ -752,9 +752,11 @@ def projections():
     total_monthly_exp  = exp['recurring_monthly_eur'] + float(settings.get('monthly_expenses', 0))
     monthly_savings    = monthly_net - total_monthly_exp
     current_savings    = sum(to_eur(a['balance'], a['currency'], rates) for a in data['accounts'])
+    today_str          = date.today().isoformat()
     return render_template('projections.html',
         monthly_savings=round(monthly_savings, 2), monthly_net=round(monthly_net, 2),
         monthly_expenses=round(total_monthly_exp, 2), current_savings=round(current_savings, 2),
+        inc_sources=inc['sources'], today_str=today_str,
         rates=rates)
 
 @app.route('/settings', methods=['POST'])
@@ -777,29 +779,76 @@ def api_projection_data():
     rates      = get_rates()
     settings   = data['settings']
     allowances = data.get('allowances', {'housing': 0.0, 'healthcare': 0.0})
-    inc                = calc_income_summary(data['income_sources'], rates, data['accounts'])
-    exp                = calc_expense_summary(data.get('expenses', []), rates)
-    tax                = calc_dutch_tax(inc['taxable_monthly'] * 12, settings)
-    monthly_allowances = float(allowances.get('housing', 0)) + float(allowances.get('healthcare', 0))
-    monthly_net        = tax['monthly_net'] + inc['nontaxable_monthly'] + monthly_allowances
-    monthly_savings    = monthly_net - exp['recurring_monthly_eur'] - float(settings.get('monthly_expenses', 0))
-    current_savings    = sum(to_eur(a['balance'], a['currency'], rates) for a in data['accounts'])
-    today = date.today()
+    monthly_allowances  = float(allowances.get('housing', 0)) + float(allowances.get('healthcare', 0))
+    exp                 = calc_expense_summary(data.get('expenses', []), rates)
+    recurring_exp_eur   = exp['recurring_monthly_eur']
+    fixed_exp_eur       = float(settings.get('monthly_expenses', 0))
+
+    today           = date.today()
+    current_savings = sum(to_eur(a['balance'], a['currency'], rates) for a in data['accounts'])
+
+    # Pre-parse start/end dates once for all sources
+    sources_parsed = []
+    for s in data['income_sources']:
+        start_str = s.get('start_date', '')
+        end_str   = s.get('end_date', '')
+        sources_parsed.append({
+            **s,
+            '_start': date.fromisoformat(start_str) if start_str else None,
+            '_end':   date.fromisoformat(end_str)   if end_str   else None,
+        })
+
     labels, savings_eur, savings_usd = [], [], []
     balance = current_savings
+
     for i in range(61):
-        m = (today.month + i - 1) % 12 + 1
-        y = today.year + (today.month + i - 1) // 12
+        total_months = today.month - 1 + i
+        y = today.year + total_months // 12
+        m = total_months % 12 + 1
+        month_start = date(y, m, 1)   # first day of this projected month
+
         labels.append(f"{y}-{m:02d}")
         savings_eur.append(round(balance, 2))
         savings_usd.append(round(to_usd(balance, rates), 2))
-        balance += monthly_savings
+
+        # Sum income from sources active this month
+        taxable_eur    = 0.0
+        nontaxable_eur = 0.0
+        for s in sources_parsed:
+            # Active if: start month <= this month AND (no end OR end month >= this month)
+            src_start = s['_start']
+            src_end   = s['_end']
+            if src_start and date(src_start.year, src_start.month, 1) > month_start:
+                continue  # hasn't started yet
+            if src_end and date(src_end.year, src_end.month, 1) < month_start:
+                continue  # already ended
+
+            monthly_native = float(s['amount']) * FREQ.get(s.get('frequency', 'monthly'), 1)
+            monthly_eur    = to_eur(monthly_native, s.get('currency', 'EUR'), rates)
+
+            if s.get('taxable', True):
+                taxable_eur    += monthly_eur
+            else:
+                nontaxable_eur += monthly_eur
+
+        # Dutch tax on annualised taxable income → back to monthly net
+        tax         = calc_dutch_tax(taxable_eur * 12, settings)
+        monthly_net = tax['monthly_net'] + nontaxable_eur + monthly_allowances
+
+        balance += monthly_net - recurring_exp_eur - fixed_exp_eur
+
+    # Milestone values read directly from the simulated curve
+    milestones = {}
+    for yr in range(1, 6):
+        idx = min(yr * 12, len(savings_eur) - 1)
+        eur_val = savings_eur[idx]
+        milestones[f'{yr}yr'] = {'eur': eur_val, 'usd': round(to_usd(eur_val, rates), 2)}
+
     return jsonify({
-        'labels': labels, 'savings_eur': savings_eur, 'savings_usd': savings_usd,
-        'monthly_savings': round(monthly_savings, 2),
-        'milestones': {f'{y}yr': {'eur': round(current_savings + monthly_savings*12*y, 2),
-                                   'usd': round(to_usd(current_savings + monthly_savings*12*y, rates), 2)}
-                       for y in range(1, 6)},
+        'labels':         labels,
+        'savings_eur':    savings_eur,
+        'savings_usd':    savings_usd,
+        'milestones':     milestones,
     })
 
 if __name__ == '__main__':
